@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ブルーインパクト in 沖縄</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #0f172a; 
+            touch-action: none; 
+            font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            width: 100dvw; 
+            height: 100dvh; 
+        }
+        .no-select { user-select: none; -webkit-user-select: none; }
+        
+        #game-wrapper {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            height: 100%;
+        }
+
+        #game-container { 
+            position: relative; 
+            background: #000; 
+            overflow: hidden; 
+            box-shadow: 0 0 20px rgba(0,0,0,0.5); 
+            aspect-ratio: 2/1;
+            width: 95vw;
+            max-width: 800px;
+        }
+
+        @media (min-aspect-ratio: 2/1) {
+            #game-container {
+                height: 90vh;
+                width: 180vh;
+                max-width: 800px;
+            }
+        }
+
+        canvas { display: block; width: 100%; height: 100%; }
+        
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 3%; box-sizing: border-box; }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; z-index: 10; text-shadow: 0 2px 4px rgba(0,0,0,0.5); color: white; transform-origin: top left; width: 100%; }
+        
+        .ui-text-sm { font-size: 0.75rem; }
+        .ui-text-base { font-size: 1rem; }
+        .ui-text-lg { font-size: 1.25rem; }
+        
+        .footer { text-align: center; font-size: 0.7rem; color: rgba(255,255,255,0.8); z-index: 10; width: 100%; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+        
+        .progress-container { width: 30vw; max-width: 150px; height: 10px; background: rgba(0,0,0,0.4); border-radius: 9999px; overflow: hidden; position: relative; border: 1px solid rgba(255,255,255,0.2); }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #06b6d4); width: 0%; transition: width 0.1s linear; }
+        
+        .badge { padding: 2px 8px; border-radius: 9999px; font-weight: bold; font-size: 0.75rem; display: flex; align-items: center; gap: 4px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); animation: pulse 2s infinite; white-space: nowrap; }
+        .badge-boost { background: rgba(59, 130, 246, 0.9); color: #fde047; border: 1px solid #fde047; }
+        .badge-warmup { background: rgba(249, 115, 22, 0.9); color: white; }
+        .badge-drunk { background: rgba(239, 68, 68, 0.9); color: white; }
+        
+        .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.7); backdrop-filter: blur(8px); z-index: 50; opacity: 0; pointer-events: none; transition: opacity 0.3s; color: white; text-align: center; padding: 1rem; }
+        .screen.active { opacity: 1; pointer-events: auto; }
+        
+        button { pointer-events: auto; padding: 8px 24px; font-size: 1rem; font-weight: bold; border-radius: 9999px; border: none; cursor: pointer; transition: transform 0.1s, box-shadow 0.1s; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-family: 'Hiragino Kaku Gothic ProN', sans-serif; }
+        button:active { transform: scale(0.95); }
+        .btn-primary { background: linear-gradient(to right, #2563eb, #06b6d4); color: white; box-shadow: 0 0 20px rgba(6,182,212,0.5); }
+        .btn-retry { background: white; color: #1e3a8a; }
+        
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    </style>
+</head>
+<body class="no-select">
+
+<div id="game-wrapper">
+    <div id="game-container">
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+
+        <!-- Game UI -->
+        <div class="ui-layer">
+            <div class="header">
+                <div class="flex flex-col gap-1">
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold tracking-wider text-xs sm:text-sm">GOAL</span>
+                        <div class="progress-container"><div id="progress-fill" class="progress-fill"></div></div>
+                    </div>
+                    <div class="flex items-center gap-2 font-mono ui-text-lg font-bold">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        <span id="time-display">60</span>
+                    </div>
+                </div>
+                
+                <div class="flex flex-col items-end gap-1">
+                    <div id="heart-container" class="flex gap-1 text-red-500"></div>
+                    <div id="score-display" class="font-mono ui-text-lg font-bold">0</div>
+                    <div id="status-container" class="flex flex-col items-end gap-1"></div>
+                </div>
+            </div>
+            
+            <div class="footer">
+                画面をなぞって移動
+            </div>
+        </div>
+
+        <!-- Title Screen -->
+        <div id="screen-title" class="screen active">
+            <h1 class="text-3xl sm:text-6xl font-black mb-2 tracking-tighter drop-shadow-xl leading-tight">
+                ブルーインパクト<br><span class="text-cyan-400">in 沖縄</span>
+            </h1>
+            <div class="bg-white/10 p-4 rounded-xl border border-white/20 mb-6 max-w-sm w-full">
+                <p class="text-sm sm:text-base mb-2 font-bold">60秒以内に那覇基地へ急げ！</p>
+                <ul class="text-xs sm:text-sm text-left opacity-90 space-y-1 mx-auto inline-block">
+                    <li>⚡️ <span class="text-yellow-300 font-bold">雷:</span> 5秒間 無敵ブースト</li>
+                    <li>🍵 <span class="text-orange-300 font-bold">白湯 (10連続):</span> 1秒加速</li>
+                    <li>⚠️ <span class="text-red-400">テキーラ</span>とオスプレイは回避</li>
+                </ul>
+            </div>
+            <button class="btn-primary" onclick="game.start(1)">
+                <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                フライト開始
+            </button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="screen-gameover" class="screen">
+            <h2 class="text-3xl sm:text-4xl font-black mb-2 text-red-100 tracking-widest">作戦失敗...</h2>
+            <p id="gameover-reason" class="text-base sm:text-lg opacity-80 mb-6 font-serif italic">墜落！</p>
+            <div class="flex gap-6 mb-8 text-center justify-center">
+                <div><div class="text-xs uppercase opacity-70">スコア</div><div id="go-score" class="text-2xl sm:text-3xl font-mono font-bold text-yellow-300">0</div></div>
+                <div class="border-l border-white/30 pl-6"><div class="text-xs uppercase opacity-70">到達率</div><div id="go-progress" class="text-xl sm:text-2xl font-mono font-bold">0%</div></div>
+            </div>
+            <button class="btn-retry" onclick="game.start(1)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                リトライ
+            </button>
+        </div>
+
+        <!-- Clear Screen -->
+        <div id="screen-clear" class="screen">
+            <h2 class="text-3xl sm:text-4xl font-black mb-2 text-yellow-300 tracking-widest drop-shadow-lg">作戦成功！</h2>
+            <p class="text-base sm:text-lg font-bold mb-6">那覇基地に着陸しました！</p>
+            <div class="bg-white/10 p-4 rounded-xl border border-white/20 mb-6 text-center min-w-[180px]">
+                <div class="text-xs uppercase opacity-70">トータルスコア</div>
+                <div id="clear-score" class="text-3xl sm:text-4xl font-mono font-bold text-cyan-300">0</div>
+            </div>
+            <button class="btn-primary" style="background: linear-gradient(to right, #f97316, #facc15);" onclick="game.nextStage()">
+                <span>次のミッションへ</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * BLUE IMPULSE: OKINAWA RUSH (Mobile Optimized)
+ */
+class Game {
+    constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        
+        // Internal Resolution (Fixed aspect ratio 2:1)
+        this.width = 800;
+        this.height = 400;
+        
+        // Input handling
+        this.inputY = this.height / 2;
+        
+        const handleInput = (e) => {
+            let clientY;
+            if (e.touches) {
+                clientY = e.touches[0].clientY;
+            } else {
+                clientY = e.clientY;
+            }
+            const rect = this.canvas.getBoundingClientRect();
+            const scaleY = this.height / rect.height;
+            const y = (clientY - rect.top) * scaleY;
+            if (this.state === 'playing') {
+                this.inputY = y;
+            }
+        };
+
+        this.canvas.addEventListener('mousemove', handleInput);
+        this.canvas.addEventListener('touchmove', (e) => { e.preventDefault(); handleInput(e); }, { passive: false });
+        this.canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(e); }, { passive: false });
+
+        this.state = 'title';
+        this.stage = 1;
+        this.score = 0;
+        this.health = 3;
+        this.time = 60;
+        this.progress = 0;
+        this.combo = 0;
+        this.drunkTimer = 0;
+        this.boostTimer = 0;
+        this.warmupTimer = 0;
+        this.frame = 0;
+        this.player = { x: 60, y: this.height / 2 };
+        this.items = [];
+        this.particles = [];
+        this.clouds = [];
+        this.texts = [];
+        this.GOAL_DIST = 25000;
+        this.TIME_LIMIT = 60;
+        
+        this.loop = this.loop.bind(this);
+        requestAnimationFrame(this.loop);
+    }
+
+    start(stage) {
+        this.stage = stage;
+        this.state = 'playing';
+        if (stage === 1) this.score = 0;
+        this.health = 3;
+        this.time = this.TIME_LIMIT;
+        this.progress = 0;
+        this.combo = 0;
+        this.drunkTimer = 0;
+        this.boostTimer = 0;
+        this.warmupTimer = 0;
+        this.items = [];
+        this.particles = [];
+        this.texts = [];
+        this.player.y = this.height / 2;
+        this.inputY = this.height / 2;
+        this.lastTimeCheck = Date.now();
+
+        this.clouds = [];
+        for(let i=0; i<10; i++) {
+            this.clouds.push({
+                x: Math.random() * this.width,
+                y: Math.random() * (this.height/2),
+                size: 30 + Math.random() * 50,
+                speed: 0.5 + Math.random()
+            });
+        }
+
+        this.updateUI();
+        this.showScreen(null);
+    }
+
+    nextStage() {
+        this.start(this.stage + 1);
+    }
+
+    showScreen(id) {
+        document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+        if (id) document.getElementById(id).classList.add('active');
+    }
+
+    loop() {
+        if (this.state === 'playing') {
+            this.update();
+        }
+        this.draw();
+        requestAnimationFrame(this.loop);
+    }
+
+    update() {
+        this.frame++;
+        
+        const now = Date.now();
+        if (now - this.lastTimeCheck >= 1000) {
+            this.time--;
+            this.lastTimeCheck = now;
+            if (this.time <= 0) this.gameOver('時間切れ...');
+        }
+
+        if (this.boostTimer > 0) this.boostTimer--;
+        if (this.warmupTimer > 0) this.warmupTimer--;
+        if (this.drunkTimer > 0) this.drunkTimer--;
+
+        const isLightning = this.boostTimer > 0;
+        const isWarmup = this.warmupTimer > 0;
+        let baseSpeed = 5 + (this.stage - 1) * 1.5;
+        let speed = baseSpeed + (this.score / 5000);
+        
+        if (isLightning) {
+            speed = 20; 
+            this.drunkTimer = 0; 
+        } else if (isWarmup) {
+            speed = 12; 
+        } else {
+            speed = Math.min(speed, 12);
+        }
+        this.currentSpeed = speed;
+
+        this.progress += speed;
+        if (this.progress >= this.GOAL_DIST) this.gameClear();
+
+        let targetY = this.inputY;
+        if (this.drunkTimer > 0) {
+            targetY += Math.sin(this.frame * 0.05) * 80 + Math.cos(this.frame * 0.2) * 20;
+        }
+        this.player.y += (targetY - this.player.y) * 0.1;
+        this.player.y = Math.max(20, Math.min(this.height - 20, this.player.y));
+
+        const diffMult = 1.0 - ((this.stage - 1) * 0.1);
+        const boostMult = isLightning ? 0.3 : 1.0;
+        const spawnRate = Math.max(15, Math.floor((60 - speed) * diffMult * boostMult));
+        
+        if (this.frame % spawnRate === 0) this.spawnItem();
+
+        for (let i = this.items.length - 1; i >= 0; i--) {
+            const item = this.items[i];
+            const itemSpeed = item.type === 'osprey' ? speed + 7 : speed;
+            item.x -= itemSpeed;
+            if (item.moveType === 'sine') item.y += Math.sin(this.frame * 0.1) * 2;
+            item.rot += 0.05;
+
+            if (!item.collected && 
+                Math.abs(this.player.x - item.x) < 40 && 
+                Math.abs(this.player.y - item.y) < 30) {
+                this.handleCollision(item);
+            }
+
+            if (item.x < -100) this.items.splice(i, 1);
+        }
+
+        const pRate = isLightning ? 1 : 4;
+        if (this.frame % pRate === 0) {
+            this.particles.push({
+                x: this.player.x - 10, y: this.player.y + 5,
+                life: 1.0, size: Math.random() * 5 + 5,
+                dy: (Math.random() - 0.5),
+                type: isLightning ? 'boost' : (isWarmup ? 'warmup' : 'smoke')
+            });
+        }
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.x -= speed * 0.8;
+            p.y += p.dy;
+            p.life -= 0.02;
+            p.size += 0.2;
+            if (p.life <= 0) this.particles.splice(i, 1);
+        }
+
+        for (let i = this.texts.length - 1; i >= 0; i--) {
+            const t = this.texts[i];
+            t.y -= 1;
+            t.life -= 0.02;
+            if (t.life <= 0) this.texts.splice(i, 1);
+        }
+
+        this.sceneryOffset = (this.sceneryOffset || 0) + speed * 0.5;
+        this.updateUI();
+    }
+
+    spawnItem() {
+        const rand = Math.random();
+        const isBoosting = this.boostTimer > 0;
+        let type = 'bird';
+        let moveType = 'linear';
+        let w=30, h=30;
+
+        if (rand < 0.03 && !isBoosting) { type = 'osprey'; w=50; }
+        else if (rand > 0.97) { type = 'boost'; }
+        else {
+            const r2 = Math.random();
+            if (r2 < 0.4) type = 'sayu';
+            else if (r2 < 0.6) type = 'soba';
+            else if (r2 < 0.8) type = 'tequila';
+            else { type = 'bird'; moveType = 'sine'; }
+        }
+
+        this.items.push({
+            type, x: this.width + 50, y: Math.random() * (this.height - 100) + 50,
+            w, h, rot: 0, moveType, collected: false
+        });
+    }
+
+    handleCollision(item) {
+        item.collected = true;
+        const isInvincible = this.boostTimer > 0 || this.warmupTimer > 0;
+
+        if (item.type === 'sayu') {
+            this.combo++;
+            let bonus = 100 + (this.combo * 10);
+            this.score += bonus;
+            
+            if (this.combo % 10 === 0) {
+                this.warmupTimer = 60; // 1s
+                this.spawnText("ぽかぽかダッシュ!", item.x, item.y, '#fb923c');
+            } else {
+                this.spawnText("整った!", item.x, item.y, '#fcd34d');
+            }
+
+        } else if (item.type === 'boost') {
+            this.boostTimer = 300; // 5s
+            this.score += 500;
+            this.spawnText("雷ブースト!!!", this.player.x, this.player.y, '#3b82f6');
+
+        } else if (['bird', 'tequila', 'osprey'].includes(item.type)) {
+            if (isInvincible) {
+                this.score += 200;
+                this.spawnText("撃破!", item.x, item.y, '#fbbf24');
+            } else {
+                this.health--;
+                this.combo = 0;
+                if (item.type === 'tequila') {
+                    this.drunkTimer = 180; // 3s
+                    this.spawnText("泥酔...", this.player.x, this.player.y, '#ef4444');
+                } else {
+                    this.spawnText("痛っ!", this.player.x, this.player.y, '#ef4444');
+                }
+                if (this.health <= 0) this.gameOver('墜落...');
+            }
+
+        } else if (item.type === 'soba') {
+            this.health = Math.min(3, this.health + 1);
+            if (this.drunkTimer > 0) {
+                this.drunkTimer = 0;
+                this.spawnText("酔い覚まし!", item.x, item.y, '#4ade80');
+            } else {
+                this.spawnText("美味しい!", item.x, item.y, '#4ade80');
+            }
+        }
+    }
+
+    spawnText(text, x, y, color) {
+        this.texts.push({ text, x, y, color, life: 1.0 });
+    }
+
+    updateUI() {
+        document.getElementById('score-display').textContent = Math.floor(this.score);
+        document.getElementById('time-display').textContent = this.time;
+        
+        const pct = Math.min(100, (this.progress / this.GOAL_DIST) * 100);
+        document.getElementById('progress-fill').style.width = pct + '%';
+
+        let hearts = '';
+        for(let i=0; i<3; i++) hearts += i < this.health ? '♥' : '<span class="text-gray-600">♥</span>';
+        document.getElementById('heart-container').innerHTML = hearts;
+
+        let status = '';
+        if (this.boostTimer > 0) status += '<div class="badge badge-boost">⚡️ 無敵</div>';
+        if (this.warmupTimer > 0) status += '<div class="badge badge-warmup">🔥 加速</div>';
+        if (this.drunkTimer > 0) status += '<div class="badge badge-drunk">🍺 泥酔</div>';
+        document.getElementById('status-container').innerHTML = status;
+    }
+
+    gameOver(reason) {
+        this.state = 'gameover';
+        document.getElementById('gameover-reason').textContent = reason;
+        document.getElementById('go-score').textContent = Math.floor(this.score);
+        document.getElementById('go-progress').textContent = Math.floor((this.progress / this.GOAL_DIST) * 100) + '%';
+        this.showScreen('screen-gameover');
+    }
+
+    gameClear() {
+        this.state = 'clear';
+        const finalScore = Math.floor(this.score + (this.time * 500));
+        document.getElementById('clear-score').textContent = finalScore;
+        this.showScreen('screen-clear');
+    }
+
+    draw() {
+        const ctx = this.ctx;
+        const w = this.width;
+        const h = this.height;
+
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        let tx = 0, ty = 0;
+        if (this.drunkTimer > 0) {
+            const rot = Math.sin(this.frame * 0.05) * 0.05;
+            ctx.translate(w/2, h/2);
+            ctx.rotate(rot);
+            ctx.translate(-w/2, -h/2);
+            tx = Math.sin(this.frame * 0.2) * 5;
+        }
+        if (this.boostTimer > 0) {
+            tx += (Math.random()-0.5)*4; ty += (Math.random()-0.5)*4;
+        }
+        ctx.translate(tx, ty);
+
+        const grd = ctx.createLinearGradient(0, 0, 0, h);
+        if (this.stage === 3) { grd.addColorStop(0, '#020617'); grd.addColorStop(1, '#1e3a8a'); }
+        else if (this.stage === 2) { grd.addColorStop(0, '#451a03'); grd.addColorStop(1, '#fb923c'); }
+        else { grd.addColorStop(0, '#1d4ed8'); grd.addColorStop(1, '#93c5fd'); }
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, w, h);
+
+        if (this.stage === 2) {
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        } else if (this.stage !== 3) {
+            ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        }
+        if (this.stage !== 3) {
+            this.clouds.forEach(c => {
+                let cx = c.x - (this.frame * c.speed) % (w + 200);
+                if (cx < -100) cx += w + 200;
+                ctx.beginPath(); ctx.arc(cx, c.y, c.size, 0, Math.PI*2); ctx.fill();
+            });
+        }
+
+        if (this.boostTimer > 0) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+            ctx.beginPath();
+            for(let i=0; i<10; i++) {
+                const lx = (i * 137 + this.frame * 20) % w;
+                const ly = (i * 53) % h;
+                ctx.moveTo(lx, ly); ctx.lineTo(lx - 100, ly);
+            }
+            ctx.stroke();
+        }
+
+        this.drawScenery(ctx, h);
+
+        this.particles.forEach(p => {
+            ctx.fillStyle = p.type === 'boost' ? '#fbbf24' : (p.type === 'warmup' ? '#fff' : `rgba(255,255,255,${p.life})`);
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+        });
+
+        this.items.forEach(item => this.drawItem(ctx, item));
+
+        ctx.textAlign = 'center'; ctx.font = 'bold 20px sans-serif';
+        this.texts.forEach(t => {
+            ctx.fillStyle = t.color; ctx.globalAlpha = t.life;
+            ctx.fillText(t.text, t.x, t.y);
+        });
+        ctx.globalAlpha = 1.0;
+
+        ctx.save();
+        ctx.translate(this.player.x, this.player.y);
+        if (this.drunkTimer > 0) ctx.rotate(Math.sin(this.frame * 0.1) * 0.3);
+        
+        ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 10;
+        
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.moveTo(40, 5); ctx.lineTo(-10, 10); ctx.lineTo(-30, 8); ctx.lineTo(-30, -8); ctx.lineTo(-10, -10); ctx.fill();
+        ctx.fillStyle = '#1d4ed8'; 
+        ctx.beginPath(); ctx.moveTo(40, 5); ctx.lineTo(-10, 8); ctx.lineTo(-20, 0); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(5, 5); ctx.lineTo(-15, 20); ctx.lineTo(-10, 5); ctx.fill(); 
+        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.ellipse(10, -3, 8, 3, 0, 0, Math.PI*2); ctx.fill();
+        
+        if (this.boostTimer > 0) {
+            ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-60 - Math.random()*20, 0); ctx.lineTo(-30, 6); ctx.fill();
+        } else if (this.warmupTimer > 0) {
+            ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-45 - Math.random()*10, 0); ctx.lineTo(-30, 4); ctx.fill();
+        }
+        ctx.restore();
+
+        if (this.drunkTimer > 0) {
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.1)';
+            ctx.fillRect(0, 0, w, h);
+        }
+    }
+
+    drawScenery(ctx, h) {
+        const seaY = h - 50;
+        
+        const seaGrad = ctx.createLinearGradient(0, seaY, 0, h);
+        seaGrad.addColorStop(0, this.stage === 3 ? '#064e3b' : '#2dd4bf');
+        seaGrad.addColorStop(1, '#115e59');
+        ctx.fillStyle = seaGrad;
+        ctx.fillRect(0, seaY, this.width, 50);
+
+        const landY = seaY;
+        const hillColor = this.stage === 3 ? '#064e3b' : (this.stage === 2 ? '#3f2c22' : '#22c55e');
+        ctx.fillStyle = hillColor;
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        for(let x = 0; x <= this.width; x += 100) {
+            const hOffset = Math.sin((x + this.sceneryOffset) * 0.002) * 30;
+            ctx.lineTo(x, landY - 20 + hOffset);
+        }
+        ctx.lineTo(this.width, h);
+        ctx.fill();
+
+        // --- LANDMARKS SCROLL ---
+        const cycleW = 3200;
+        const currentScroll = this.sceneryOffset;
+        const colors = this.getThemeColors();
+
+        const drawIfVisible = (virtualX, drawFn) => {
+            let relX = (virtualX - (currentScroll % cycleW));
+            if (relX < -200) relX += cycleW;
+            if (relX > this.width + 200) relX -= cycleW;
+            
+            if (relX > -200 && relX < this.width + 200) {
+                drawFn(relX, landY);
+            }
+        };
+
+        // Landmarks logic
+        drawIfVisible(600, (x, y) => this.drawAquarium(ctx, x, y, colors));
+        drawIfVisible(1400, (x, y) => this.drawJunglia(ctx, x, y, colors));
+        drawIfVisible(2200, (x, y) => this.drawMall(ctx, x, y, colors));
+        drawIfVisible(3000, (x, y) => this.drawShuriCastle(ctx, x, y, colors));
+        
+        // Final Goal
+        const distToGoal = this.GOAL_DIST - this.progress;
+        if (distToGoal < this.width + 200) {
+            this.drawNahaBaseGoal(ctx, this.width - distToGoal + 100, landY, colors);
+        }
+    }
+
+    getThemeColors() {
+        if (this.stage === 3) { // Night
+            return { roof: '#7f1d1d', pillar: '#450a0a', build: '#1f2937', win: '#fcd34d', tree: '#064e3b' };
+        } else if (this.stage === 2) { // Sunset
+            return { roof: '#991b1b', pillar: '#7f1d1d', build: '#374151', win: '#f59e0b', tree: '#14532d' };
+        } else { // Day
+            return { roof: '#dc2626', pillar: '#b91c1c', build: '#e5e7eb', win: '#00000000', tree: '#16a34a' };
+        }
+    }
+
+    drawShuriCastle(ctx, x, y, c) {
+        ctx.save();
+        ctx.fillStyle = c.tree;
+        ctx.beginPath(); ctx.moveTo(x-100, y); ctx.quadraticCurveTo(x, y-60, x+100, y); ctx.fill();
+        y -= 40;
+        ctx.fillStyle = '#9ca3af'; ctx.fillRect(x-40, y, 80, 10);
+        ctx.fillStyle = c.pillar; ctx.fillRect(x-30, y-30, 60, 30);
+        ctx.fillStyle = c.roof; 
+        ctx.beginPath(); ctx.moveTo(x-40, y-30); ctx.quadraticCurveTo(x, y-45, x+40, y-30); ctx.fill();
+        ctx.fillStyle = c.pillar; ctx.fillRect(x-20, y-50, 40, 20); 
+        ctx.fillStyle = c.roof; 
+        ctx.beginPath(); ctx.moveTo(x-30, y-50); ctx.quadraticCurveTo(x, y-70, x+30, y-50); ctx.lineTo(x, y-75); ctx.fill();
+        ctx.restore();
+    }
+
+    drawAquarium(ctx, x, y, c) {
+        ctx.save();
+        ctx.fillStyle = c.build;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y-40); 
+        ctx.bezierCurveTo(x+20, y-80, x+100, y-80, x+120, y-40); ctx.lineTo(x+120, y); ctx.fill();
+        ctx.fillStyle = '#3b82f6';
+        ctx.beginPath(); ctx.ellipse(x+60, y-30, 40, 20, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.beginPath(); ctx.moveTo(x+40, y-20); ctx.quadraticCurveTo(x+60, y-40, x+80, y-20); ctx.fill();
+        ctx.restore();
+    }
+
+    drawMall(ctx, x, y, c) {
+        ctx.save();
+        ctx.fillStyle = c.build; ctx.fillRect(x, y-50, 140, 50);
+        ctx.fillStyle = '#93c5fd'; ctx.fillRect(x+20, y-40, 100, 30);
+        ctx.fillStyle = c.tree;
+        [x-20, x+150].forEach(tx => {
+            ctx.fillRect(tx, y-30, 5, 30); 
+            ctx.beginPath(); ctx.arc(tx+2, y-35, 15, Math.PI, 0); ctx.fill(); 
+        });
+        ctx.restore();
+    }
+
+    drawJunglia(ctx, x, y, c) {
+        ctx.save();
+        ctx.fillStyle = c.tree;
+        for(let i=0; i<5; i++) {
+            ctx.beginPath(); ctx.arc(x + i*30, y-20 - (i%2)*10, 25, 0, Math.PI*2); ctx.fill();
+        }
+        ctx.fillStyle = '#fca5a5';
+        ctx.beginPath(); ctx.arc(x+60, y-80, 15, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.fillRect(x+55, y-65, 10, 10);
+        ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x+60, y-65); ctx.lineTo(x+60, y-50); ctx.stroke();
+        ctx.restore();
+    }
+
+    drawNahaBaseGoal(ctx, x, y, c) {
+        ctx.save();
+        ctx.fillStyle = '#374151'; ctx.fillRect(x, y-5, 600, 5);
+        ctx.fillStyle = c.win === '#00000000' ? '#fff' : c.win;
+        for(let i=0; i<600; i+=40) {
+            ctx.beginPath(); ctx.arc(x+i, y-5, 2, 0, Math.PI*2); ctx.fill();
+        }
+        ctx.fillStyle = c.build; ctx.fillRect(x+400, y-60, 30, 60); ctx.fillRect(x+390, y-70, 50, 10);
+        ctx.fillStyle = '#4b5563';
+        for(let i=0; i<2; i++) {
+            const fx = x + 50 + i*100;
+            ctx.beginPath(); ctx.moveTo(fx, y-5); ctx.lineTo(fx+20, y-5); ctx.lineTo(fx+10, y-15); ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    drawOsprey(ctx, x, y, frame) {
+        ctx.save();
+        ctx.translate(x, y);
+        
+        // Body (Fuselage)
+        ctx.fillStyle = '#374151';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 25, 8, 0, 0, Math.PI*2); // Main body
+        ctx.fill();
+        
+        // Tail
+        ctx.beginPath();
+        ctx.moveTo(20, -5); ctx.lineTo(30, -10); ctx.lineTo(30, 10); ctx.lineTo(20, 5);
+        ctx.fill();
+
+        // Wing
+        ctx.fillStyle = '#4b5563';
+        ctx.fillRect(-10, -20, 20, 40);
+
+        // Engine Nacelles (Tips of wings)
+        ctx.fillStyle = '#1f2937';
+        // Left
+        ctx.beginPath(); ctx.ellipse(0, -20, 5, 8, 0, 0, Math.PI*2); ctx.fill();
+        // Right
+        ctx.beginPath(); ctx.ellipse(0, 20, 5, 8, 0, 0, Math.PI*2); ctx.fill();
+
+        // Rotors (Large circles)
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        // Left Rotor
+        ctx.beginPath(); ctx.ellipse(0, -20, 25, 5, this.frame * 0.8, 0, Math.PI*2); ctx.fill();
+        // Right Rotor
+        ctx.beginPath(); ctx.ellipse(0, 20, 25, 5, this.frame * 0.8, 0, Math.PI*2); ctx.fill();
+
+        ctx.restore();
+    }
+
+    drawItem(ctx, item) {
+        ctx.save();
+        ctx.translate(item.x + item.w/2, item.y + item.h/2);
+        ctx.rotate(item.rot);
+        
+        if (item.type === 'sayu') {
+            const cupGrad = ctx.createLinearGradient(-10, 0, 10, 0);
+            cupGrad.addColorStop(0, '#e5e7eb');
+            cupGrad.addColorStop(0.3, '#ffffff');
+            cupGrad.addColorStop(1, '#d1d5db');
+            ctx.fillStyle = cupGrad;
+            ctx.beginPath(); ctx.moveTo(-10, -10); ctx.lineTo(10, -10); ctx.bezierCurveTo(10, 15, -10, 15, -10, -10); ctx.fill();
+            ctx.fillStyle = '#f9fafb'; ctx.beginPath(); ctx.ellipse(0, -10, 10, 3, 0, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = 'rgba(224, 242, 254, 0.6)'; ctx.beginPath(); ctx.ellipse(0, -9, 8, 2, 0, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#9ca3af'; ctx.font = 'bold 10px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.save(); ctx.rotate(-item.rot); ctx.fillText('湯', 0, 2); ctx.restore();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+            const steamAnim = Date.now() / 200; 
+            ctx.beginPath(); ctx.moveTo(-3, -15); ctx.quadraticCurveTo(-6, -20 - Math.sin(steamAnim)*2, -3, -25); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(3, -15); ctx.quadraticCurveTo(6, -20 - Math.cos(steamAnim)*2, 3, -25); ctx.stroke();
+
+        } else if (item.type === 'boost') {
+            ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(0,0,18,0,Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(5,-8); ctx.lineTo(-2,2); ctx.lineTo(4,2); ctx.lineTo(-4,10); ctx.lineTo(0,0); ctx.lineTo(-6,0); ctx.fill();
+        } else if (item.type === 'tequila') {
+            ctx.fillStyle = '#eab308'; ctx.fillRect(-8,-10,16,20);
+            ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.arc(8,-10,5,0,Math.PI); ctx.fill();
+        } else if (item.type === 'osprey') {
+            this.drawOsprey(ctx, 0, 0, this.frame); // Delegate to specific drawer
+        } else if (item.type === 'bird') {
+            ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.arc(0,0,10,0,Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(-10,0); ctx.lineTo(-15,-10); ctx.stroke();
+        } else if (item.type === 'soba') {
+            ctx.fillStyle = '#c2410c'; ctx.beginPath(); ctx.arc(0,5,15,0,Math.PI,false); ctx.fill();
+            ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.ellipse(0,5,14,5,0,0,Math.PI*2); ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+const game = new Game();
+</script>
+</body>
+</html>
