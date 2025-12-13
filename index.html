@@ -6,61 +6,59 @@
     <title>ブルーインパクト in 沖縄</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
+        /* 画面全体の設定：スクロール禁止、中央寄せ */
         body { 
             margin: 0; 
+            padding: 0;
             overflow: hidden; 
             background-color: #0f172a; 
-            touch-action: none; 
+            touch-action: none; /* スマホでのピンチズームなどを無効化 */
             font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif; 
-            display: flex; 
-            justify-content: center; 
-            align-items: center; 
             width: 100dvw; 
             height: 100dvh; 
-        }
-        .no-select { user-select: none; -webkit-user-select: none; }
-        
-        #game-wrapper {
             display: flex;
             justify-content: center;
             align-items: center;
-            width: 100%;
-            height: 100%;
         }
-
+        
+        .no-select { user-select: none; -webkit-user-select: none; }
+        
+        /* ゲーム画面のコンテナ：常に2:1の比率を維持し、画面内に収まる最大サイズになる */
         #game-container { 
             position: relative; 
             background: #000; 
-            overflow: hidden; 
             box-shadow: 0 0 20px rgba(0,0,0,0.5); 
+            
+            /* 比率を2:1に固定 */
             aspect-ratio: 2/1;
-            width: 95vw;
-            max-width: 800px;
+            
+            /* 横幅を画面いっぱいにするが... */
+            width: 100vw;
+            
+            /* 高さが画面からはみ出さないように制限する */
+            max-height: 100dvh;
+            
+            /* 逆に、高さがいっぱいの時に横幅が広がりすぎないように制限する（高さの2倍まで） */
+            max-width: 200dvh; 
         }
 
-        @media (min-aspect-ratio: 2/1) {
-            #game-container {
-                height: 90vh;
-                width: 180vh;
-                max-width: 800px;
-            }
-        }
-
+        /* Canvas自体はコンテナいっぱいに広げる */
         canvas { display: block; width: 100%; height: 100%; }
         
+        /* UI Overlay */
         .ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 3%; box-sizing: border-box; }
-        .header { display: flex; justify-content: space-between; align-items: flex-start; z-index: 10; text-shadow: 0 2px 4px rgba(0,0,0,0.5); color: white; transform-origin: top left; width: 100%; }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; z-index: 10; text-shadow: 0 2px 4px rgba(0,0,0,0.8); color: white; width: 100%; }
         
-        .ui-text-sm { font-size: 0.75rem; }
-        .ui-text-base { font-size: 1rem; }
-        .ui-text-lg { font-size: 1.25rem; }
+        .ui-text-sm { font-size: clamp(10px, 2vw, 14px); }
+        .ui-text-base { font-size: clamp(12px, 3vw, 16px); }
+        .ui-text-lg { font-size: clamp(16px, 4vw, 24px); }
         
-        .footer { text-align: center; font-size: 0.7rem; color: rgba(255,255,255,0.8); z-index: 10; width: 100%; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+        .footer { text-align: center; font-size: clamp(10px, 2vw, 12px); color: rgba(255,255,255,0.8); z-index: 10; width: 100%; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
         
-        .progress-container { width: 30vw; max-width: 150px; height: 10px; background: rgba(0,0,0,0.4); border-radius: 9999px; overflow: hidden; position: relative; border: 1px solid rgba(255,255,255,0.2); }
+        .progress-container { width: 25%; max-width: 150px; height: 10px; background: rgba(0,0,0,0.4); border-radius: 9999px; overflow: hidden; position: relative; border: 1px solid rgba(255,255,255,0.2); }
         .progress-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #06b6d4); width: 0%; transition: width 0.1s linear; }
         
-        .badge { padding: 2px 8px; border-radius: 9999px; font-weight: bold; font-size: 0.75rem; display: flex; align-items: center; gap: 4px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); animation: pulse 2s infinite; white-space: nowrap; }
+        .badge { padding: 2px 8px; border-radius: 9999px; font-weight: bold; font-size: clamp(10px, 2vw, 12px); display: flex; align-items: center; gap: 4px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); animation: pulse 2s infinite; white-space: nowrap; }
         .badge-boost { background: rgba(59, 130, 246, 0.9); color: #fde047; border: 1px solid #fde047; }
         .badge-warmup { background: rgba(249, 115, 22, 0.9); color: white; }
         .badge-drunk { background: rgba(239, 68, 68, 0.9); color: white; }
@@ -68,7 +66,7 @@
         .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.7); backdrop-filter: blur(8px); z-index: 50; opacity: 0; pointer-events: none; transition: opacity 0.3s; color: white; text-align: center; padding: 1rem; }
         .screen.active { opacity: 1; pointer-events: auto; }
         
-        button { pointer-events: auto; padding: 8px 24px; font-size: 1rem; font-weight: bold; border-radius: 9999px; border: none; cursor: pointer; transition: transform 0.1s, box-shadow 0.1s; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-family: 'Hiragino Kaku Gothic ProN', sans-serif; }
+        button { pointer-events: auto; padding: 2% 6%; font-size: clamp(14px, 4vw, 20px); font-weight: bold; border-radius: 9999px; border: none; cursor: pointer; transition: transform 0.1s, box-shadow 0.1s; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-family: 'Hiragino Kaku Gothic ProN', sans-serif; }
         button:active { transform: scale(0.95); }
         .btn-primary { background: linear-gradient(to right, #2563eb, #06b6d4); color: white; box-shadow: 0 0 20px rgba(6,182,212,0.5); }
         .btn-retry { background: white; color: #1e3a8a; }
@@ -78,82 +76,80 @@
 </head>
 <body class="no-select">
 
-<div id="game-wrapper">
-    <div id="game-container">
-        <canvas id="gameCanvas" width="800" height="400"></canvas>
+<div id="game-container">
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
 
-        <!-- Game UI -->
-        <div class="ui-layer">
-            <div class="header">
-                <div class="flex flex-col gap-1">
-                    <div class="flex items-center gap-2">
-                        <span class="font-bold tracking-wider text-xs sm:text-sm">GOAL</span>
-                        <div class="progress-container"><div id="progress-fill" class="progress-fill"></div></div>
-                    </div>
-                    <div class="flex items-center gap-2 font-mono ui-text-lg font-bold">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                        <span id="time-display">60</span>
-                    </div>
+    <!-- Game UI -->
+    <div class="ui-layer">
+        <div class="header">
+            <div class="flex flex-col gap-1">
+                <div class="flex items-center gap-2">
+                    <span class="font-bold tracking-wider ui-text-sm">GOAL</span>
+                    <div class="progress-container"><div id="progress-fill" class="progress-fill"></div></div>
                 </div>
-                
-                <div class="flex flex-col items-end gap-1">
-                    <div id="heart-container" class="flex gap-1 text-red-500"></div>
-                    <div id="score-display" class="font-mono ui-text-lg font-bold">0</div>
-                    <div id="status-container" class="flex flex-col items-end gap-1"></div>
+                <div class="flex items-center gap-2 font-mono ui-text-lg font-bold">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <span id="time-display">60</span>
                 </div>
             </div>
             
-            <div class="footer">
-                画面をなぞって移動
+            <div class="flex flex-col items-end gap-1">
+                <div id="heart-container" class="flex gap-1 text-red-500"></div>
+                <div id="score-display" class="font-mono ui-text-lg font-bold">0</div>
+                <div id="status-container" class="flex flex-col items-end gap-1"></div>
             </div>
         </div>
+        
+        <div class="footer">
+            画面をドラッグして移動
+        </div>
+    </div>
 
-        <!-- Title Screen -->
-        <div id="screen-title" class="screen active">
-            <h1 class="text-3xl sm:text-6xl font-black mb-2 tracking-tighter drop-shadow-xl leading-tight">
-                ブルーインパクト<br><span class="text-cyan-400">in 沖縄</span>
-            </h1>
-            <div class="bg-white/10 p-4 rounded-xl border border-white/20 mb-6 max-w-sm w-full">
-                <p class="text-sm sm:text-base mb-2 font-bold">60秒以内に那覇基地へ急げ！</p>
-                <ul class="text-xs sm:text-sm text-left opacity-90 space-y-1 mx-auto inline-block">
-                    <li>⚡️ <span class="text-yellow-300 font-bold">雷:</span> 5秒間 無敵ブースト</li>
-                    <li>🍵 <span class="text-orange-300 font-bold">白湯 (10連続):</span> 1秒加速</li>
-                    <li>⚠️ <span class="text-red-400">テキーラ</span>とオスプレイは回避</li>
-                </ul>
-            </div>
-            <button class="btn-primary" onclick="game.start(1)">
-                <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                フライト開始
-            </button>
+    <!-- Title Screen -->
+    <div id="screen-title" class="screen active">
+        <h1 class="text-4xl sm:text-6xl font-black mb-2 tracking-tighter drop-shadow-xl leading-tight">
+            ブルーインパクト<br><span class="text-cyan-400">in 沖縄</span>
+        </h1>
+        <div class="bg-white/10 p-4 rounded-xl border border-white/20 mb-6 max-w-sm w-full">
+            <p class="ui-text-base mb-2 font-bold">60秒以内に那覇基地へ急げ！</p>
+            <ul class="ui-text-sm text-left opacity-90 space-y-1 mx-auto inline-block">
+                <li>⚡️ <span class="text-yellow-300 font-bold">雷:</span> 5秒間 無敵ブースト</li>
+                <li>🍵 <span class="text-orange-300 font-bold">白湯 (10連続):</span> 1秒加速</li>
+                <li>⚠️ <span class="text-red-400">テキーラ</span>とオスプレイは回避</li>
+            </ul>
         </div>
+        <button class="btn-primary" onclick="game.start(1)">
+            <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            フライト開始
+        </button>
+    </div>
 
-        <!-- Game Over Screen -->
-        <div id="screen-gameover" class="screen">
-            <h2 class="text-3xl sm:text-4xl font-black mb-2 text-red-100 tracking-widest">作戦失敗...</h2>
-            <p id="gameover-reason" class="text-base sm:text-lg opacity-80 mb-6 font-serif italic">墜落！</p>
-            <div class="flex gap-6 mb-8 text-center justify-center">
-                <div><div class="text-xs uppercase opacity-70">スコア</div><div id="go-score" class="text-2xl sm:text-3xl font-mono font-bold text-yellow-300">0</div></div>
-                <div class="border-l border-white/30 pl-6"><div class="text-xs uppercase opacity-70">到達率</div><div id="go-progress" class="text-xl sm:text-2xl font-mono font-bold">0%</div></div>
-            </div>
-            <button class="btn-retry" onclick="game.start(1)">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                リトライ
-            </button>
+    <!-- Game Over Screen -->
+    <div id="screen-gameover" class="screen">
+        <h2 class="text-3xl sm:text-4xl font-black mb-2 text-red-100 tracking-widest">作戦失敗...</h2>
+        <p id="gameover-reason" class="ui-text-lg opacity-80 mb-6 font-serif italic">墜落！</p>
+        <div class="flex gap-6 mb-8 text-center justify-center">
+            <div><div class="text-xs uppercase opacity-70">スコア</div><div id="go-score" class="text-3xl font-mono font-bold text-yellow-300">0</div></div>
+            <div class="border-l border-white/30 pl-6"><div class="text-xs uppercase opacity-70">到達率</div><div id="go-progress" class="text-2xl font-mono font-bold">0%</div></div>
         </div>
+        <button class="btn-retry" onclick="game.start(1)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            リトライ
+        </button>
+    </div>
 
-        <!-- Clear Screen -->
-        <div id="screen-clear" class="screen">
-            <h2 class="text-3xl sm:text-4xl font-black mb-2 text-yellow-300 tracking-widest drop-shadow-lg">作戦成功！</h2>
-            <p class="text-base sm:text-lg font-bold mb-6">那覇基地に着陸しました！</p>
-            <div class="bg-white/10 p-4 rounded-xl border border-white/20 mb-6 text-center min-w-[180px]">
-                <div class="text-xs uppercase opacity-70">トータルスコア</div>
-                <div id="clear-score" class="text-3xl sm:text-4xl font-mono font-bold text-cyan-300">0</div>
-            </div>
-            <button class="btn-primary" style="background: linear-gradient(to right, #f97316, #facc15);" onclick="game.nextStage()">
-                <span>次のミッションへ</span>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </button>
+    <!-- Clear Screen -->
+    <div id="screen-clear" class="screen">
+        <h2 class="text-3xl sm:text-4xl font-black mb-2 text-yellow-300 tracking-widest drop-shadow-lg">作戦成功！</h2>
+        <p class="ui-text-lg font-bold mb-6">那覇基地に着陸しました！</p>
+        <div class="bg-white/10 p-4 rounded-xl border border-white/20 mb-6 text-center min-w-[180px]">
+            <div class="text-xs uppercase opacity-70">トータルスコア</div>
+            <div id="clear-score" class="text-4xl font-mono font-bold text-cyan-300">0</div>
         </div>
+        <button class="btn-primary" style="background: linear-gradient(to right, #f97316, #facc15);" onclick="game.nextStage()">
+            <span>次のミッションへ</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
     </div>
 </div>
 
@@ -175,14 +171,22 @@ class Game {
         
         const handleInput = (e) => {
             let clientY;
-            if (e.touches) {
+            if (e.touches && e.touches.length > 0) {
                 clientY = e.touches[0].clientY;
-            } else {
+            } else if (e.clientY) {
                 clientY = e.clientY;
+            } else {
+                return;
             }
+            
+            // Correct coordinate mapping for resized canvas
             const rect = this.canvas.getBoundingClientRect();
+            // Y coordinate relative to the canvas
+            const yInCanvas = clientY - rect.top;
+            // Scale to internal resolution
             const scaleY = this.height / rect.height;
-            const y = (clientY - rect.top) * scaleY;
+            const y = yInCanvas * scaleY;
+            
             if (this.state === 'playing') {
                 this.inputY = y;
             }
@@ -683,42 +687,6 @@ class Game {
         ctx.restore();
     }
 
-    drawOsprey(ctx, x, y, frame) {
-        ctx.save();
-        ctx.translate(x, y);
-        
-        // Body (Fuselage)
-        ctx.fillStyle = '#374151';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 25, 8, 0, 0, Math.PI*2); // Main body
-        ctx.fill();
-        
-        // Tail
-        ctx.beginPath();
-        ctx.moveTo(20, -5); ctx.lineTo(30, -10); ctx.lineTo(30, 10); ctx.lineTo(20, 5);
-        ctx.fill();
-
-        // Wing
-        ctx.fillStyle = '#4b5563';
-        ctx.fillRect(-10, -20, 20, 40);
-
-        // Engine Nacelles (Tips of wings)
-        ctx.fillStyle = '#1f2937';
-        // Left
-        ctx.beginPath(); ctx.ellipse(0, -20, 5, 8, 0, 0, Math.PI*2); ctx.fill();
-        // Right
-        ctx.beginPath(); ctx.ellipse(0, 20, 5, 8, 0, 0, Math.PI*2); ctx.fill();
-
-        // Rotors (Large circles)
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-        // Left Rotor
-        ctx.beginPath(); ctx.ellipse(0, -20, 25, 5, this.frame * 0.8, 0, Math.PI*2); ctx.fill();
-        // Right Rotor
-        ctx.beginPath(); ctx.ellipse(0, 20, 25, 5, this.frame * 0.8, 0, Math.PI*2); ctx.fill();
-
-        ctx.restore();
-    }
-
     drawItem(ctx, item) {
         ctx.save();
         ctx.translate(item.x + item.w/2, item.y + item.h/2);
@@ -747,7 +715,14 @@ class Game {
             ctx.fillStyle = '#eab308'; ctx.fillRect(-8,-10,16,20);
             ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.arc(8,-10,5,0,Math.PI); ctx.fill();
         } else if (item.type === 'osprey') {
-            this.drawOsprey(ctx, 0, 0, this.frame); // Delegate to specific drawer
+            ctx.fillStyle = '#374151'; ctx.beginPath(); ctx.ellipse(0,0,25,8,0,0,Math.PI*2); ctx.fill(); // Body
+            ctx.fillStyle = '#10b981'; ctx.beginPath(); ctx.arc(-25,0,5,0,Math.PI*2); ctx.fill(); // Left Rotor
+            ctx.beginPath(); ctx.arc(25,0,5,0,Math.PI*2); ctx.fill(); // Right Rotor
+            // Propeller spin
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth=2;
+            const spin = this.frame * 0.8;
+            ctx.beginPath(); ctx.ellipse(-25,0, 15, 3, spin, 0, Math.PI*2); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(25,0, 15, 3, spin, 0, Math.PI*2); ctx.stroke();
         } else if (item.type === 'bird') {
             ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.arc(0,0,10,0,Math.PI*2); ctx.fill();
             ctx.beginPath(); ctx.moveTo(-10,0); ctx.lineTo(-15,-10); ctx.stroke();
